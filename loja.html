@@ -17,7 +17,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css?v=rps-1" />
-    <link rel="stylesheet" href="loja.css?v=membership-1" />
+    <link rel="stylesheet" href="loja.css?v=pacotes-1" />
     <link rel="stylesheet" href="account-header.css?v=4" />
   </head>
   <body class="store-body">
@@ -324,25 +324,61 @@
           data-store-panel="pacotes"
           hidden
         >
-          <article class="starter-package" aria-labelledby="starter-package-title">
-            <div class="starter-package-art">
-              <img src="pacote-novato.png" alt="Personagem da skin 230, o mendigo, em uma rua de Los Santos com dinheiro e moedas MV" width="1536" height="1024" loading="lazy" />
-              <span class="starter-package-badge"><span>LOTE LIMITADO</span><strong>8 UNIDADES</strong></span>
-              <div class="starter-package-art-caption"><span>SKIN 230</span><strong>MENDIGO</strong></div>
+          <article class="store-package store-package--blue" data-package-id="noite-ls" aria-labelledby="noite-ls-title">
+            <div class="store-package-art">
+              <img src="assets/pacote-noite-ls.jpg?v=2" alt="" width="960" height="540" loading="lazy" />
             </div>
-            <div class="starter-package-content">
-              <h3 id="starter-package-title">PACOTE <span>NOVATO.</span></h3>
-              <ul class="starter-package-benefits" aria-label="Itens do Pacote Novato">
-                <li><span aria-hidden="true">230</span><strong>Skin 230 · Mendigo</strong></li>
-                <li><span aria-hidden="true">MV</span><strong>5.000 MV</strong></li>
-                <li><span aria-hidden="true">$</span><strong>$500.000 no jogo</strong></li>
-                <li><span aria-hidden="true">★</span><strong>Título exclusivo BETA</strong></li>
+            <div class="store-package-content">
+              <h3 id="noite-ls-title">Noite LS</h3>
+              <ul class="store-package-benefits">
+                <li><span aria-hidden="true">Skin</span><strong>Skin 46 · Rara</strong></li>
+                <li><span aria-hidden="true">Item</span><strong>Lanterna</strong></li>
+                <li><span aria-hidden="true">MV</span><strong>7.000 MV</strong></li>
+                <li><span aria-hidden="true">$</span><strong>$750.000 no jogo</strong></li>
               </ul>
-              <p class="starter-package-stock" data-package-stock role="status">Consultando estoque…</p>
-              <div class="starter-package-price"><div><small>PAGAMENTO ÚNICO</small><strong>R$ 5<span>,00</span></strong></div><span>PIX</span></div>
-              <button type="button" class="starter-package-buy" data-package-pix><span data-package-pix-label>Comprar por R$ 5 no Pix</span><span aria-hidden="true">↗</span></button>
-              <p class="starter-package-delivery">Uma compra por conta. O Pix abre um ticket no Discord; a entrega ocorre após a aprovação.</p>
-              <small class="purchase-status starter-package-status" data-package-status role="status" hidden></small>
+              <div class="store-package-price"><div><small>PAGAMENTO ÚNICO</small><strong data-package-price>R$ 12,90</strong></div><span>PIX</span></div>
+              <button type="button" class="store-package-buy" data-package-pix disabled><span data-package-pix-label>Consultando oferta…</span><span aria-hidden="true">↗</span></button>
+              <p class="store-package-delivery">Uma compra por conta. Entrega após aprovação do Pix pelo Discord.</p>
+              <small class="purchase-status store-package-status" data-package-status role="status" hidden></small>
+            </div>
+          </article>
+          <article class="store-package store-package--purple" data-package-id="operacao-ls" aria-labelledby="operacao-ls-title">
+            <div class="store-package-art">
+              <img src="assets/pacote-operacao-ls.jpg" alt="" width="960" height="540" loading="lazy" />
+            </div>
+            <div class="store-package-content">
+              <h3 id="operacao-ls-title">Operação LS</h3>
+              <ul class="store-package-benefits">
+                <li><span aria-hidden="true">Skin</span><strong>Skin 45 · Lendária</strong></li>
+                <li><span aria-hidden="true">Item</span><strong>Capacete SWAT</strong></li>
+                <li><span aria-hidden="true">Item</span><strong>Mochila de paraquedas</strong></li>
+                <li><span aria-hidden="true">MV</span><strong>13.000 MV</strong></li>
+                <li><span aria-hidden="true">$</span><strong>$1.500.000 no jogo</strong></li>
+              </ul>
+              <div class="store-package-price"><div><small>PAGAMENTO ÚNICO</small><strong data-package-price>R$ 24,90</strong></div><span>PIX</span></div>
+              <button type="button" class="store-package-buy" data-package-pix disabled><span data-package-pix-label>Consultando oferta…</span><span aria-hidden="true">↗</span></button>
+              <p class="store-package-delivery">Uma compra por conta. Entrega após aprovação do Pix pelo Discord.</p>
+              <small class="purchase-status store-package-status" data-package-status role="status" hidden></small>
+            </div>
+          </article>
+          <article class="store-package store-package--gold" data-package-id="elite-stex" aria-labelledby="elite-stex-title">
+            <div class="store-package-art">
+              <img src="assets/pacote-elite-stex.jpg" alt="" width="960" height="540" loading="lazy" />
+            </div>
+            <div class="store-package-content">
+              <h3 id="elite-stex-title">Elite Stex</h3>
+              <ul class="store-package-benefits">
+                <li><span aria-hidden="true">Skin</span><strong>Skin 136 · Lendária</strong></li>
+                <li><span aria-hidden="true">Item</span><strong>Colete SWAT</strong></li>
+                <li><span aria-hidden="true">MV</span><strong>19.000 MV</strong></li>
+                <li><span aria-hidden="true">$</span><strong>$2.500.000 no jogo</strong></li>
+                <li><span aria-hidden="true">31d</span><strong>31 dias de Sócio Comum</strong></li>
+              </ul>
+              <p class="store-package-eligibility">Para contas sem plano ativo ou com Sócio Comum.</p>
+              <div class="store-package-price"><div><small>PAGAMENTO ÚNICO</small><strong data-package-price>R$ 44,90</strong></div><span>PIX</span></div>
+              <button type="button" class="store-package-buy" data-package-pix disabled><span data-package-pix-label>Consultando oferta…</span><span aria-hidden="true">↗</span></button>
+              <p class="store-package-delivery">Uma compra por conta. Entrega após aprovação do Pix pelo Discord.</p>
+              <small class="purchase-status store-package-status" data-package-status role="status" hidden></small>
             </div>
           </article>
         </section>
@@ -497,6 +533,6 @@
     <script src="portal-session.js?v=1"></script>
     <script src="account-header.js?v=5"></script>
     <script src="store-discord.js?v=2"></script>
-    <script src="loja.js?v=membership-1"></script>
+    <script src="loja.js?v=pacotes-1"></script>
   </body>
 </html>

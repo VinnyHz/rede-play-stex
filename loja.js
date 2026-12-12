@@ -6,13 +6,6 @@ const STORE_CONFIG = {
   activePixOrderKey: "rps_store_active_pix_order",
 };
 
-const STARTER_PACKAGE = Object.freeze({
-  id: "pacote-novato",
-  name: "Pacote Novato",
-  kind: "package",
-  pixPrice: 5,
-});
-
 const MV_PURCHASE = {
   min: 5000,
   max: 1000000,
@@ -32,10 +25,8 @@ const continueLabel = document.querySelector("[data-plan-continue-label]");
 const pixButton = document.querySelector("[data-plan-pix]");
 const pixLabel = document.querySelector("[data-plan-pix-label]");
 const purchaseStatus = document.querySelector("[data-purchase-status]");
-const packagePixButton = document.querySelector("[data-package-pix]");
-const packagePixLabel = document.querySelector("[data-package-pix-label]");
-const packageStatus = document.querySelector("[data-package-status]");
-const packageStockLabel = document.querySelector("[data-package-stock]");
+const packageCards = new Map([...document.querySelectorAll("[data-package-id]")]
+  .map(card => [card.dataset.packageId, card]));
 const accountCard = document.querySelector("[data-store-account]");
 const accountName = document.querySelector("[data-store-account-name]");
 const accountBalance = document.querySelector("[data-store-account-balance]");
@@ -80,8 +71,9 @@ let quoteRequestId = 0;
 let currentMvQuote = null;
 let appliedCouponCode = "";
 let quoteInProgress = false;
-let packageStock = null;
-let packageEligibility = null;
+let packageCatalog = new Map();
+let packageEligibility = new Map();
+let packageCatalogError = false;
 let packageEligibilityError = false;
 const pendingPixOrders = new Map();
 let pixPollGeneration = 0;
@@ -152,7 +144,8 @@ const setPurchaseStatus = (message, type = "") => {
   purchaseStatus.classList.toggle("is-error", type === "error");
 };
 
-const setPackageStatus = (message, type = "") => {
+const setPackageStatus = (id, message, type = "") => {
+  const packageStatus = packageCards.get(id)?.querySelector("[data-package-status]");
   if (!packageStatus) return;
   packageStatus.textContent = message;
   packageStatus.hidden = !message;
@@ -214,24 +207,26 @@ const updateMvButtons = () => {
 };
 
 const updateContinueButton = () => {
-  const pendingPix = pendingPixOrders.has(STARTER_PACKAGE.id);
-  const purchased = packageEligibility?.hasPurchased === true;
-  const checkingPurchases = Boolean(getPortalToken()) && packageEligibility == null;
-  if (packagePixButton) {
-    packagePixButton.disabled = purchaseInProgress || (!pendingPix &&
-      (purchased || checkingPurchases || packageStock == null || packageStock.available <= 0));
-  }
-  if (packagePixLabel) {
-    let label = "Comprar por R$ 5 no Pix";
-    if (purchaseInProgress) label = "Aguarde...";
-    else if (pendingPix) label = "Acompanhar pedido Pix";
+  for (const [id, card] of packageCards) {
+    const button = card.querySelector("[data-package-pix]");
+    const product = packageCatalog.get(id);
+    const pending = pendingPixOrders.has(id);
+    const purchased = packageEligibility.get(id)?.hasPurchased === true;
+    const checking = Boolean(getPortalToken()) && !packageEligibility.has(id);
+    const conflict = membershipConflict(product);
+    button.disabled = purchaseInProgress || (!pending && (!product || purchased || checking || Boolean(conflict) || product.available === 0));
+    const price = card.querySelector("[data-package-price]");
+    if (product && price) price.textContent = formatCents(product.pixAmountCents);
+    let label = product ? "Comprar no Pix" : packageCatalogError ? "Oferta indisponível" : "Consultando oferta…";
+    if (purchaseInProgress) label = "Aguarde…";
+    else if (pending) label = "Acompanhar pedido Pix";
     else if (purchased) label = "Pacote já adquirido";
-    else if (checkingPurchases) label = packageEligibilityError ? "Compra indisponível" : "Conferindo suas compras...";
-    else if (packageStock == null) label = "Consultando estoque...";
-    else if (packageStock.available <= 0) label = "Esgotado";
-    packagePixLabel.textContent = label;
+    else if (checking) label = packageEligibilityError ? "Compra indisponível" : "Conferindo suas compras…";
+    else if (product?.available === 0) label = "Esgotado";
+    else if (conflict) label = "Plano diferente ativo";
+    else if (product && !connectedPlayer) label = "Conectar para usar Pix";
+    card.querySelector("[data-package-pix-label]").textContent = label;
   }
-  if (!continueButton || !continueLabel) return;
   const differentPlan = membershipConflict(currentPlan);
   const activePlan = Number(connectedPlayer?.vipLevel) > 0 && Number(connectedPlayer?.vipExpire) > 0;
   const renewal = activePlan && currentPlan && !differentPlan;
@@ -269,25 +264,20 @@ const formatMembershipTime = (seconds) => {
 };
 const membershipConflict = (plan) => {
   const level = Number(connectedPlayer?.vipLevel);
-  if (!plan || level <= 0 || Number(connectedPlayer?.vipExpire) <= 0 || membershipLevels[plan.id] === level) return "";
+  const membership = plan?.kind === "package" ? plan.contents?.membership : plan;
+  if (!membership || !(level > 0) || !(Number(connectedPlayer?.vipExpire) > 0) || membershipLevels[membership.id] === level) return "";
   return `Você tem ${membershipNames[level] || "um VIP/Sócio"} ativo. Renove o mesmo plano para somar tempo ou retire o atual na Área do Jogador antes de comprar ${plan.name}.`;
 };
 
-const refreshPackageStock = async () => {
+const refreshPackageCatalog = async () => {
   try {
     const result = await apiRequest("/api/store/packages");
-    const product = result.packages?.find(item => item.id === STARTER_PACKAGE.id);
-    if (!product || !Number.isInteger(product.available) || product.available < 0 || !Number.isInteger(product.stockLimit)) {
-      throw new Error("Estoque indisponível.");
-    }
-    packageStock = product;
-    if (packageStockLabel) {
-      packageStockLabel.textContent = product.available > 0 ? `${product.available} de ${product.stockLimit} unidades disponíveis` : `Esgotado · lote de ${product.stockLimit} unidades`;
-      packageStockLabel.classList.toggle("is-sold-out", product.available === 0);
-    }
+    packageCatalog = new Map(result.packages.filter(item => packageCards.has(item.id) && Number.isInteger(item.pixAmountCents))
+      .map(item => [item.id, { ...item, kind: "package" }]));
+    packageCatalogError = false;
   } catch {
-    packageStock = null;
-    if (packageStockLabel) packageStockLabel.textContent = "Não foi possível consultar o estoque. Atualize a página para tentar novamente.";
+    packageCatalog.clear();
+    packageCatalogError = true;
   }
   updateContinueButton();
 };
@@ -298,20 +288,14 @@ const refreshPackageEligibility = async () => {
   try {
     const result = await apiRequest("/api/store/packages/eligibility");
     if (token !== getPortalToken()) return;
-    const product = result.packages?.find(item => item.id === STARTER_PACKAGE.id);
-    if (!product || typeof product.hasPurchased !== "boolean") throw new Error("Consulta indisponível.");
-    packageEligibility = product;
+    packageEligibility = new Map(result.packages.filter(item => typeof item.hasPurchased === "boolean")
+      .map(item => [item.id, item]));
     packageEligibilityError = false;
-    if (product.hasPurchased && !pendingPixOrders.has(STARTER_PACKAGE.id) &&
-        (!packageStatus?.textContent || packageStatus.hidden)) {
-      setPackageStatus("Você já comprou o Pacote Novato. O limite é de uma compra por conta.");
-    }
   } catch (error) {
     if (token !== getPortalToken()) return;
-    packageEligibility = null;
+    packageEligibility.clear();
     packageEligibilityError = true;
     if (error.status === 401) throw error;
-    setPackageStatus("Não foi possível conferir suas compras. Atualize a página para tentar novamente.", "error");
   }
   updateContinueButton();
 };
@@ -319,7 +303,7 @@ const refreshPackageEligibility = async () => {
 const renderDisconnectedAccount = () => {
   window.RPS_STORE_DISCORD?.stop();
   connectedPlayer = null;
-  packageEligibility = null;
+  packageEligibility.clear();
   packageEligibilityError = false;
   pendingPixOrders.clear();
   window.RPS_ACCOUNT?.reset();
@@ -470,6 +454,7 @@ const failureMessages = {
   apply_failed: "O servidor não conseguiu ativar o plano.",
   save_failed: "O servidor não conseguiu salvar a compra. Nenhum MV foi consumido.",
   invalid_package: "Os dados do pacote não foram reconhecidos pelo servidor. Fale com a administração.",
+  package_inventory_full: "Libere espaço no inventário e fale com a equipe no ticket da sua compra para receber os itens.",
   invalid_payment_method: "Este produto só pode ser comprado pelo Pix.",
   package_balance_limit: "Seu saldo atingiria o limite do servidor. Fale com a administração para receber o pacote.",
 };
@@ -573,10 +558,10 @@ const isMvPixOrder = (order) => {
   return kind === "mv" || kind === "vip_coins" || Number(order?.mvAmount) > 0;
 };
 
-const isPackagePixOrder = (order) => order?.orderType === "package" || order?.planId === STARTER_PACKAGE.id;
+const isPackagePixOrder = (order) => order?.orderType === "package" || packageCards.has(order?.planId);
 
 const isDuplicatePackagePayment = (order) => isPackagePixOrder(order) &&
-  order.status === "awaiting_payment" && packageEligibility?.hasPurchased === true;
+  order.status === "awaiting_payment" && packageEligibility.get(order.planId)?.hasPurchased === true;
 
 const cachePixOrder = (order) => {
   if (!order?.planId) return;
@@ -607,7 +592,7 @@ const renderPixOrder = (order, openModal = true) => {
   if (isDuplicatePackagePayment(order)) {
     window.clearTimeout(pixPollTimer);
     closePixCheckout();
-    setPackageStatus("Você já comprou o Pacote Novato. O limite é de uma compra por conta.", "error");
+    setPackageStatus(order.planId, "Você já comprou este pacote. O limite é de uma compra por conta.", "error");
     updateContinueButton();
     return;
   }
@@ -622,7 +607,7 @@ const renderPixOrder = (order, openModal = true) => {
   const mvOrder = isMvPixOrder(order);
   const packageOrder = isPackagePixOrder(order);
   if (packageOrder && ["approved", "queued", "processing", "completed", "failed"].includes(order.status)) {
-    packageEligibility = { id: STARTER_PACKAGE.id, hasPurchased: true, purchaseLimit: 1 };
+    packageEligibility.set(order.planId, { hasPurchased: true });
     packageEligibilityError = false;
   }
   const mvAmount = orderMvAmount(order);
@@ -647,7 +632,7 @@ const renderPixOrder = (order, openModal = true) => {
     approved: "Pagamento aprovado. A entrega está sendo preparada.",
     queued: "Pagamento aprovado. Entre no jogo e mantenha o personagem conectado para receber.",
     processing: mvOrder ? "O servidor está creditando suas moedas agora." : (packageOrder ? "O servidor está entregando os itens do seu pacote agora." : "O servidor está entregando seu plano agora."),
-    completed: mvOrder ? "Pagamento aprovado e moedas entregues no jogo!" : (packageOrder ? "Pacote entregue! Skin 230, 5.000 MV e $500.000 recebidos no jogo. Título BETA desbloqueado: use /tag para escolher." : "Pagamento aprovado e plano entregue no jogo!"),
+    completed: mvOrder ? "Pagamento aprovado e moedas entregues no jogo!" : (packageOrder ? "Pacote entregue no jogo! Confira seus itens no inventário." : "Pagamento aprovado e plano entregue no jogo!"),
     rejected: order.failureReason || "O pagamento não foi confirmado pela administração.",
     failed: failureMessages[order.failureReason] || order.failureReason || `Não foi possível entregar ${mvOrder ? "as moedas" : (packageOrder ? "o pacote" : "o plano")}. Fale com a administração.`,
   };
@@ -668,7 +653,7 @@ const renderPixOrder = (order, openModal = true) => {
     ? "success"
     : (["rejected", "failed"].includes(order.status) ? "error" : (discordCheckoutMessage?.type || ""));
   if (mvOrder) setMvStatus(message, statusType);
-  else if (packageOrder) setPackageStatus(message, statusType);
+  else if (packageOrder) setPackageStatus(order.planId, message, statusType);
   else setPurchaseStatus(message, statusType);
   if (order.status === "completed") refreshAccount();
   updateContinueButton();
@@ -687,7 +672,7 @@ const pollPixOrder = async (orderId, openModal = false, generation = ++pixPollGe
     renderPixOrder(result.order, openModal);
     if (isDuplicatePackagePayment(result.order)) return;
     if (isPackagePixOrder(result.order) && ["completed", "rejected", "failed"].includes(result.order.status)) {
-      await refreshPackageStock();
+      await refreshPackageCatalog();
     }
     if (!["completed", "rejected", "failed"].includes(result.order.status)) {
       pixPollTimer = window.setTimeout(() => pollPixOrder(orderId, false, generation), 10000);
@@ -712,15 +697,11 @@ const closePixCheckout = () => {
 
 const openPixCheckout = async (product = currentPlan) => {
   if (!product || !pixModal || purchaseInProgress) return;
-  const setCheckoutStatus = product.kind === "package" ? setPackageStatus : setPurchaseStatus;
+  const isPackage = product.kind === "package";
+  const setCheckoutStatus = isPackage ? (message, type) => setPackageStatus(product.id, message, type) : setPurchaseStatus;
 
   if (!connectedPlayer) {
     window.location.assign("painel.html?return=loja.html");
-    return;
-  }
-
-  if (product.kind !== "package" && membershipConflict(product)) {
-    setCheckoutStatus(membershipConflict(product), "error");
     return;
   }
 
@@ -731,15 +712,19 @@ const openPixCheckout = async (product = currentPlan) => {
     return;
   }
 
-  if (product.kind === "package" && packageEligibility?.hasPurchased !== false) {
-    setCheckoutStatus(packageEligibility?.hasPurchased
-      ? "Você já comprou o Pacote Novato. O limite é de uma compra por conta."
-      : "Não foi possível conferir suas compras. Atualize a página para tentar novamente.", "error");
+  const conflict = membershipConflict(product);
+  if (conflict) {
+    setCheckoutStatus(conflict, "error");
     return;
   }
 
-  if (product.kind === "package" && (packageStock == null || packageStock.available <= 0)) {
-    setCheckoutStatus(packageStock == null ? "Atualize a página para consultar o estoque." : "Pacote Novato esgotado.", "error");
+  const eligibility = packageEligibility.get(product.id);
+  if (isPackage && eligibility?.hasPurchased !== false) {
+    setCheckoutStatus(eligibility?.hasPurchased ? "Você já comprou este pacote." : "Não foi possível conferir suas compras. Atualize a página.", "error");
+    return;
+  }
+  if (isPackage && product.available === 0) {
+    setCheckoutStatus("Este pacote está esgotado.", "error");
     return;
   }
 
@@ -758,7 +743,7 @@ const openPixCheckout = async (product = currentPlan) => {
       throw new Error("Recebemos um pedido de outro produto. Atualize a página ou fale com a equipe.");
     }
     renderPixOrder(result.order, true);
-    if (product.kind === "package") await refreshPackageStock();
+    if (product.kind === "package") await refreshPackageCatalog();
     pollPixOrder(result.order.orderId, false);
     await window.RPS_STORE_DISCORD?.open(result.order);
   } catch (error) {
@@ -769,7 +754,7 @@ const openPixCheckout = async (product = currentPlan) => {
     } else {
       setCheckoutStatus(error.message || "Não foi possível criar o pedido Pix.", "error");
       if (product.kind === "package") {
-        await refreshPackageStock();
+        await refreshPackageCatalog();
         try { await refreshPackageEligibility(); } catch { /* O próximo acesso pedirá login novamente. */ }
       }
     }
@@ -879,7 +864,13 @@ const copyPixOrder = async () => {
 planButtons.forEach((button) => button.addEventListener("click", () => selectPlan(button)));
 continueButton?.addEventListener("click", buySelectedPlan);
 pixButton?.addEventListener("click", () => openPixCheckout());
-packagePixButton?.addEventListener("click", () => openPixCheckout(STARTER_PACKAGE));
+for (const [id, card] of packageCards) {
+  card.querySelector("[data-package-pix]").addEventListener("click", () => {
+    const pending = pendingPixOrders.get(id);
+    const product = packageCatalog.get(id) || (pending && { id, kind: "package" });
+    if (product) return openPixCheckout(product);
+  });
+}
 mvForm?.addEventListener("submit", buyMvWithPix);
 mvCouponButton?.addEventListener("click", () => requestMvQuote(normalizedCouponCode(), false));
 mvCouponInput?.addEventListener("input", () => {
@@ -951,16 +942,18 @@ switchStoreTab(["socios", "pacotes", "mv"].includes(savedTab) ? savedTab : "soci
 renderMvQuote();
 
 const initializeStore = async () => {
-  await refreshPackageStock();
+  await refreshPackageCatalog();
   const connected = await refreshAccount();
   await window.RPS_STORE_DISCORD?.resume();
   const initializeGeneration = pixPollGeneration;
   if (connected) {
-    try {
-      const result = await apiRequest(`/api/store/pix-orders/active?planId=${STARTER_PACKAGE.id}`);
-      if (result.order?.planId === STARTER_PACKAGE.id) cachePixOrder(result.order);
-      updateContinueButton();
-    } catch { /* O pedido do pacote também pode ser retomado ao criar a compra. */ }
+    await Promise.all([...packageCards.keys()].map(async id => {
+      try {
+        const result = await apiRequest(`/api/store/pix-orders/active?planId=${encodeURIComponent(id)}`);
+        if (initializeGeneration === pixPollGeneration && result.order?.planId === id) cachePixOrder(result.order);
+      } catch { /* The pending order can still be retrieved when the customer starts checkout. */ }
+    }));
+    updateContinueButton();
   }
   if (initializeGeneration !== pixPollGeneration) return;
   const activeOrderId = Number(sessionStorage.getItem(STORE_CONFIG.activeOrderKey));
@@ -991,7 +984,7 @@ window.RPS_STORE_DISCORD?.init({
     const status = document.querySelector("[data-discord-checkout-status]");
     if (status) { status.textContent = message; status.hidden = !message; status.classList.toggle("is-error", type === "error"); }
     if (pixCopyStatus) { pixCopyStatus.textContent = message; pixCopyStatus.hidden = false; pixCopyStatus.classList.toggle("is-error", type === "error"); }
-    if (isPackagePixOrder(currentPixOrder)) setPackageStatus(message, type);
+    if (isPackagePixOrder(currentPixOrder)) setPackageStatus(currentPixOrder.planId, message, type);
     else if (isMvPixOrder(currentPixOrder)) setMvStatus(message, type);
     else setPurchaseStatus(message, type);
   },
