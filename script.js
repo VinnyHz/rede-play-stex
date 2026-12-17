@@ -1,6 +1,6 @@
 const SITE_CONFIG = {
   serverIp: "play.redeplaystex.com:7777",
-  discordUrl: "https://discord.gg/B2gHbcpqfA",
+  discordUrl: "https://discord.gg/redeplaystex",
   instagramUrl: "",
   youtubeUrl: "",
   statusApiUrl: "https://rede-play-stex-api.vinny-fernandessoares.workers.dev/api/server/status",
